@@ -14,6 +14,14 @@ public sealed class RabbitMqOptions
     public int Port { get; set; } = 5671;
     public string TargetQueue { get; set; } = "";
 
+    /// <summary>Number of AMQP channels opened for publishing (each channel is not thread-safe).</summary>
+    public int PublisherChannels { get; set; } = 1;
+
+    /// <summary>Number of parallel worker tasks publishing messages.</summary>
+    public int PublishParallelism { get; set; } = 1;
+
+    public int ConfirmBatchSize { get; set; } = 250;
+
     public void Validate()
     {
         if (string.IsNullOrWhiteSpace(UserName))
@@ -26,5 +34,11 @@ public sealed class RabbitMqOptions
             throw new InvalidOperationException("RabbitMq:TargetQueue is required.");
         if (Port is <= 0 or > 65535)
             throw new InvalidOperationException("RabbitMq:Port must be between 1 and 65535.");
+        if (PublisherChannels < 1)
+            throw new InvalidOperationException("RabbitMq:PublisherChannels must be at least 1.");
+        if (PublishParallelism < 1)
+            throw new InvalidOperationException("RabbitMq:PublishParallelism must be at least 1.");
+        if (ConfirmBatchSize < 1)
+            throw new InvalidOperationException("RabbitMq:ConfirmBatchSize must be at least 1.");
     }
 }
