@@ -6,6 +6,37 @@ namespace RmqBlaster;
 
 internal static class StartupDiagnostics
 {
+    public static void WriteConsume(
+        RabbitMqOptions options,
+        ConnectionFactory factory,
+        string appsettingsPath)
+    {
+        var w = Console.Out;
+        string hr = new('=', 60);
+
+        w.WriteLine(hr);
+        w.WriteLine("RmqBlaster — startup diagnostics (consume mode)");
+        w.WriteLine(hr);
+
+        WriteRuntimeSection(w);
+        w.WriteLine();
+        w.WriteLine("--- Input paths ---");
+        WriteFileInfo(w, "  appsettings", appsettingsPath);
+
+        WriteConfigurationSection(w, appsettingsPath, options, factory);
+
+        w.WriteLine();
+        w.WriteLine("--- Consume plan ---");
+        w.WriteLine($"  Queue:              {options.TargetQueue}");
+        w.WriteLine($"  Consumer channels:  {options.ConsumerChannels}");
+        w.WriteLine($"  Prefetch (QoS):     {options.ConsumerPrefetch}");
+        w.WriteLine($"  Auto-ack:           yes");
+        w.WriteLine($"  Stop when:          queue empty + {options.ConsumeIdleSeconds}s idle (or Ctrl+C)");
+        w.WriteLine("  NOTE: template.json and data.csv are not used in consume mode.");
+        w.WriteLine(hr);
+        w.WriteLine();
+    }
+
     public static void Write(
         string templatePath,
         string csvPath,
@@ -22,51 +53,22 @@ internal static class StartupDiagnostics
         string hr = new('=', 60);
 
         w.WriteLine(hr);
-        w.WriteLine("RmqBlaster — startup diagnostics");
+        w.WriteLine("RmqBlaster — startup diagnostics (publish mode)");
         w.WriteLine(hr);
 
-        w.WriteLine();
-        w.WriteLine("--- Runtime ---");
-        w.WriteLine($"  UTC now:        {DateTime.UtcNow:O}");
-        w.WriteLine($"  Working dir:    {Directory.GetCurrentDirectory()}");
-        w.WriteLine($"  Base directory: {AppContext.BaseDirectory}");
-        w.WriteLine($"  Process:        {Environment.ProcessPath ?? "(unknown)"}");
-        w.WriteLine($"  OS / runtime:   {Environment.OSVersion} / {Environment.Version}");
-
+        WriteRuntimeSection(w);
         w.WriteLine();
         w.WriteLine("--- Input paths ---");
         WriteFileInfo(w, "  Template", templatePath);
         WriteFileInfo(w, "  CSV", csvPath);
         WriteFileInfo(w, "  appsettings", appsettingsPath);
 
-        w.WriteLine();
-        w.WriteLine("--- Configuration (effective after bind + validate) ---");
-        w.WriteLine($"  Config file:    {Path.GetFullPath(appsettingsPath)}");
-        w.WriteLine($"  Section:        {RabbitMqOptions.SectionName}");
-        w.WriteLine($"  Host:           {options.Host}");
-        w.WriteLine($"  Port:           {options.Port}");
-        w.WriteLine($"  UserName:       {options.UserName}");
-        w.WriteLine($"  Password:       {options.Password}");
-        w.WriteLine($"  TargetQueue:    {options.TargetQueue}");
-        w.WriteLine($"  PublisherChannels:  {options.PublisherChannels}");
-        w.WriteLine($"  PublishParallelism: {options.PublishParallelism}");
-        w.WriteLine($"  ConfirmBatchSize:   {options.ConfirmBatchSize}");
+        WriteConfigurationSection(w, appsettingsPath, options, factory);
 
         w.WriteLine();
         w.WriteLine("--- Csv (effective) ---");
         w.WriteLine($"  HasHeaderRecord: {csvOptions.HasHeaderRecord}");
         w.WriteLine($"  Columns:         {(csvOptions.Columns is null ? "(auto)" : string.Join(", ", csvOptions.Columns))}");
-
-        w.WriteLine();
-        w.WriteLine("--- ConnectionFactory (as passed to RabbitMQ.Client) ---");
-        w.WriteLine($"  HostName:       {factory.HostName}");
-        w.WriteLine($"  Port:           {factory.Port}");
-        w.WriteLine($"  UserName:       {factory.UserName}");
-        w.WriteLine($"  Password:       {factory.Password}");
-        w.WriteLine($"  VirtualHost:    {factory.VirtualHost}");
-        w.WriteLine($"  Ssl.Enabled:    {factory.Ssl.Enabled}");
-        w.WriteLine($"  Ssl.ServerName: {factory.Ssl.ServerName}");
-        w.WriteLine($"  Endpoint:       amqps://{factory.UserName}:***@{factory.HostName}:{factory.Port}{factory.VirtualHost}");
 
         w.WriteLine();
         w.WriteLine("--- Template ---");
@@ -178,6 +180,58 @@ internal static class StartupDiagnostics
             byte[] bytes => Encoding.UTF8.GetString(bytes),
             _ => value.ToString() ?? "(empty)",
         };
+    }
+
+    private static void WriteRuntimeSection(TextWriter w)
+    {
+        w.WriteLine();
+        w.WriteLine("--- Runtime ---");
+        w.WriteLine($"  UTC now:        {DateTime.UtcNow:O}");
+        w.WriteLine($"  Working dir:    {Directory.GetCurrentDirectory()}");
+        w.WriteLine($"  Base directory: {AppContext.BaseDirectory}");
+        w.WriteLine($"  Process:        {Environment.ProcessPath ?? "(unknown)"}");
+        w.WriteLine($"  OS / runtime:   {Environment.OSVersion} / {Environment.Version}");
+    }
+
+    private static void WriteConfigurationSection(
+        TextWriter w,
+        string appsettingsPath,
+        RabbitMqOptions options,
+        ConnectionFactory factory)
+    {
+        w.WriteLine();
+        w.WriteLine("--- Configuration (effective after bind + validate) ---");
+        w.WriteLine($"  Config file:    {Path.GetFullPath(appsettingsPath)}");
+        w.WriteLine($"  Section:        {RabbitMqOptions.SectionName}");
+        w.WriteLine($"  Host:           {options.Host}");
+        w.WriteLine($"  Port:           {options.Port}");
+        w.WriteLine($"  UserName:       {options.UserName}");
+        w.WriteLine($"  Password:       {options.Password}");
+        w.WriteLine($"  TargetQueue:    {options.TargetQueue}");
+        w.WriteLine($"  Consume:        {options.Consume}");
+        if (options.Consume)
+        {
+            w.WriteLine($"  ConsumerChannels:   {options.ConsumerChannels}");
+            w.WriteLine($"  ConsumerPrefetch:   {options.ConsumerPrefetch}");
+            w.WriteLine($"  ConsumeIdleSeconds: {options.ConsumeIdleSeconds}");
+        }
+        else
+        {
+            w.WriteLine($"  PublisherChannels:  {options.PublisherChannels}");
+            w.WriteLine($"  PublishParallelism: {options.PublishParallelism}");
+            w.WriteLine($"  ConfirmBatchSize:   {options.ConfirmBatchSize}");
+        }
+
+        w.WriteLine();
+        w.WriteLine("--- ConnectionFactory (as passed to RabbitMQ.Client) ---");
+        w.WriteLine($"  HostName:       {factory.HostName}");
+        w.WriteLine($"  Port:           {factory.Port}");
+        w.WriteLine($"  UserName:       {factory.UserName}");
+        w.WriteLine($"  Password:       {factory.Password}");
+        w.WriteLine($"  VirtualHost:    {factory.VirtualHost}");
+        w.WriteLine($"  Ssl.Enabled:    {factory.Ssl.Enabled}");
+        w.WriteLine($"  Ssl.ServerName: {factory.Ssl.ServerName}");
+        w.WriteLine($"  Endpoint:       amqps://{factory.UserName}:***@{factory.HostName}:{factory.Port}{factory.VirtualHost}");
     }
 
     private static void WriteFileInfo(TextWriter w, string label, string path)
